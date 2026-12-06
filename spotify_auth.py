@@ -13,22 +13,22 @@ REDIRECT_URI = os.getenv("REDIRECT_URI")
 
 
 def clear_stored_spotify_auth():
-    env_path = Path('.env')
+    env_path = Path(".env")
     if env_path.exists():
         remaining_lines = [
-            line for line in env_path.read_text(encoding='utf-8').splitlines()
-            if not line.strip().startswith('REFRESH_TOKEN=')
+            line for line in env_path.read_text(encoding="utf-8").splitlines()
+            if not line.strip().startswith("REFRESH_TOKEN=")
         ]
         if remaining_lines:
-            env_path.write_text("\n".join(remaining_lines) + "\n", encoding='utf-8')
+            env_path.write_text("\n".join(remaining_lines) + "\n", encoding="utf-8")
         else:
             env_path.unlink()
 
-    cache_path = Path('.cache')
+    cache_path = Path(".cache")
     if cache_path.exists():
         cache_path.unlink()
 
-    os.environ.pop('REFRESH_TOKEN', None)
+    os.environ.pop("REFRESH_TOKEN", None)
 
 
 def build_spotify_auth_manager(scope, client_id=None, client_secret=None, redirect_uri=None):
@@ -40,16 +40,22 @@ def build_spotify_auth_manager(scope, client_id=None, client_secret=None, redire
     )
 
 
-def get_spotify_client(scope, refresh_token=None):
+def get_spotify_client(scope, refresh_token=None, clear_on_error=False):
     auth_manager = build_spotify_auth_manager(scope)
+    token = refresh_token or os.getenv("REFRESH_TOKEN")
+    if not token:
+        raise RuntimeError(
+            "Spotify refresh token is missing. Please authorize the app and set REFRESH_TOKEN in .env."
+        )
     try:
-        token_info = auth_manager.refresh_access_token(refresh_token or os.getenv('REFRESH_TOKEN'))
+        token_info = auth_manager.refresh_access_token(token)
     except Exception as exc:
         message = str(exc).lower()
-        if 'invalid_grant' in message or 'expired' in message or 'authorization code' in message:
-            clear_stored_spotify_auth()
+        if "invalid_grant" in message or "expired" in message or "authorization code" in message:
+            if clear_on_error:
+                clear_stored_spotify_auth()
             raise RuntimeError(
-                'Spotify refresh token is no longer valid. Please re-authorize the app and update the refreshed token.'
+                "Spotify refresh token is no longer valid. Please re-authorize the app and update the refreshed token."
             ) from exc
         raise
-    return spotipy.Spotify(auth=token_info['access_token'])
+    return spotipy.Spotify(auth=token_info["access_token"], requests_timeout=15)

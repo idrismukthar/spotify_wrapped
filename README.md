@@ -1,135 +1,61 @@
-# 🎵 Personal Spotify Wrapped (24/7 Live)
-### Track your music history every hour, forever. No more waiting for December.
+# 🎵 MY WRAPPED — Personal Music Intelligence & Interactive Archive
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" />
-  <img src="https://img.shields.io/badge/Spotify-1DB954?style=for-the-badge&logo=spotify&logoColor=white" />
-  <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white" />
-  <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" />
-</p>
+Turn your personal Spotify listening history into two integrated experiences powered by one verified SQLite analytics engine:
+
+1. **My Wrapped**: A full-screen, motion-designed interactive storytelling experience with reactive canvas backgrounds, artist & album artwork, audio preview / Spotify Embed playback, interactive Top 5 → Top 20 reveals, a clickable 24-hour listening clock, rule-based Musical Personality, Musical Evolution, Unexpected Discoveries, and downloadable PNG summary cards.
+2. **My Music Universe**: A permanent analytical dashboard featuring year-independent and custom-date filters (including `Since Dec 26, 2025`), artist/album/track detail views, a **Listening Diary** calendar, deep archive search, **drag-and-drop `.db` and Spotify Extended JSON uploaders**, and CSV/JSON exports.
 
 ---
 
-## 🧠 What is this?
-Ever wondered who your **real** #1 artist is in the middle of July? This project is a "Personal Data Engineer" for your music. It uses a GitHub Robot to ask Spotify what you're listening to every hour and saves it into a permanent database.
+## Architecture Overview
 
-> "Think of this like a little robot that sits in the cloud and writes down every song you play in a diary."
-
----
-
-## 🛠️ The Tech Stack
-- **Python**: The brain of the script.
-- **Spotipy**: The bridge between our code and Spotify.
-- **SQLite**: The "Vault" where all your songs are stored.
-- **GitHub Actions**: The "Clockwork" that makes it run every hour for FREE.
+- `db.py` — Relational v2 SQLite schema (`listening_events`, `artists`, `albums`, `tracks`, `track_artists`, `album_tracks`, `genres`, `artist_genres_rel`, `podcast_events`, `sync_logs`, `import_jobs`) plus idempotent legacy migration with automatic `.pre_v2.bak` backup.
+- `analytics.py` — Timezone-aware analytics engine separating **recorded plays**, **measured listening duration** (from exports), and **track-duration estimates** (from API/legacy records), plus Shannon genre diversity, artist loyalty, album exploration %, rule-based personality scoring, musical evolution, and Listening Diary queries.
+- `enrich_metadata.py` — Batched Spotify API enrichment for artist photos, genres, album covers, `total_tracks`, release dates, and 30s audio previews.
+- `fetch_data.py` & `spotify_service.pyw` — Incremental Spotify recently-played sync preserving multi-artist credits, IDs, and honest `duration_source` flags.
+- `import_spotify_export.py` — Importer for Spotify Extended Streaming History (`Streaming_History_Audio_*.json`) and basic `StreamingHistory*.json` files.
+- `app.py` & `static/` — FastAPI backend and frontend application.
 
 ---
 
-## 🚀 Quick Setup (The 5-Minute Sprint)
-
-### 1️⃣ Prepare your Environment
-Make sure you have Python installed, then run this in your terminal:
-```powershell
-python -m pip install -r requirements.txt
-```
-
-### 2️⃣ Get your Spotify Keys
-
-1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Create an App named **"My 24/7 Wrapped"**.
-3. **CRITICAL:** Click `Edit Settings` and add `http://127.0.0.1:8888/callback` as your Redirect URI.
-4. Copy your **Client ID** and **Client Secret**.
-
-### 3️⃣ Generate your Magic Token
-
-Run the setup script:
+## Quick Start
 
 ```powershell
-python get_refresh_token.py
+# 1. Activate virtual environment & install dependencies
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 
+# 2. Launch the web platform
+.venv\Scripts\python.exe app.py
 ```
 
-After your browser opens and you hit "Agree," run this magic line in your terminal to see your token:
+Open **`http://127.0.0.1:8000`** in your browser.
+
+### Uploading Your Database or Extended Export
+- Click **`⬆ Upload .db`** in the top bar (or drag & drop `spotify_wrapped.db` under **Search & Data**) to load any SQLite database safely without mutating your original file.
+- Drop Spotify Extended Streaming History JSON files (`Streaming_History_Audio_*.json`) under **Search & Data** to merge exact measured `ms_played` durations and older history without duplicates.
+- Click **`🎨 Enrich Art`** to fetch and cache artist photos, album covers, and 30s audio previews for your top tracks.
+
+---
+
+## Running the 45-Minute Background Sync on Windows
+
+To run local sync reliably every 45 minutes in the background:
 
 ```powershell
-python -c "import json; print(json.load(open('.cache'))['refresh_token'])"
-
+# Run in background without a console window
+Start-Process .venv\Scripts\pythonw.exe -ArgumentList "spotify_service.pyw"
 ```
 
-### 4️⃣ Set up your `.env` File
-
-Create a file named `.env` and fill it like this:
-
-```ini
-CLIENT_ID=your_id_here
-CLIENT_SECRET=your_secret_here
-REDIRECT_URI=http://127.0.0.1:8888/callback
-REFRESH_TOKEN=your_magic_token_here
-```
-
----
-
-### 5️⃣ Run the new dashboard
-
-Start the FastAPI backend and open your browser:
+Or register a Windows Scheduled Task so it runs automatically even after reboots:
 
 ```powershell
-python app.py
+schtasks /Create /SC MINUTE /MO 45 /TN "SpotifyWrappedSync" /TR "`"C:\Users\HP\Desktop\spotify_wrapped\.venv\Scripts\pythonw.exe`" `"C:\Users\HP\Desktop\spotify_wrapped\fetch_data.py`""
 ```
 
-Then open: `http://127.0.0.1:8000`
-
 ---
 
-## 🤖 Going Automatic (GitHub Cloud)
-
-Don't want to keep your PC on? Let GitHub do it.
-
-1. **Fork** this repo.
-2. Go to `Settings > Secrets and variables > Actions`.
-3. Add three secrets: `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN`.
-4. Go to `Actions > General` and give **"Read and write permissions"** to workflows.
-5. **Boom!** Your bot is now alive in the cloud.
-
----
-
-## 📊 How to Flex your Stats
-
-To see your rankings, just run:
+## Running Tests
 
 ```powershell
-python check_stats.py
-
+.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
-
-**It will show you:**
-
-* ✅ Total songs captured
-* 🏆 Top 5 Artists (Real-time)
-* 🔥 Top 5 Tracks
-* 🕙 Most recent syncs
-
----
-
-## 🔧 Troubleshooting
-
-| Error | Fix |
-| --- | --- |
-| `invalid_grant` | Your Refresh Token is old. Re-run Step 3. |
-| `No module named 'spotipy'` | Run `pip install spotipy`. |
-| `403 Forbidden` | Check your GitHub Actions permissions (Step 4). |
-
----
-
-<p align="center">
-Built with ❤️ for music lovers. 
-
-
-
-
-<b>If this helped you, give it a ⭐ on GitHub!</b>
-</p>
-
-```
-
------

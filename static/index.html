@@ -3,171 +3,284 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Spotify Wrapped Dashboard</title>
+  <title>MY WRAPPED — A Year Inside Your Ears</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700;800&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="logo"></div>
-        <div>
-          <h1>Wrapped Live</h1>
-          <p>Spotify stats dashboard</p>
+<body class="mode-wrapped">
+  <!-- Fluid Motion Design Background -->
+  <canvas id="motionCanvas" aria-hidden="true"></canvas>
+  <div class="noise-overlay" aria-hidden="true"></div>
+
+  <!-- Hidden Audio Element + File Inputs -->
+  <audio id="audioPlayer" crossorigin="anonymous"></audio>
+  <input id="quickDbInput" type="file" accept=".db,.sqlite,.sqlite3" hidden />
+  <input id="quickJsonInput" type="file" accept=".json" multiple hidden />
+
+  <!-- Global Floating Top Navigation -->
+  <header class="global-bar">
+    <div class="brand-lockup">
+      <div class="brand-orb"></div>
+      <div>
+        <span class="brand-kicker">MY WRAPPED</span>
+        <strong id="activeDbBadge">spotify_wrapped.db</strong>
+      </div>
+    </div>
+
+    <div class="mode-switcher" role="tablist" aria-label="Experience Mode">
+      <button class="mode-pill active" id="btnModeWrapped" data-mode="wrapped">✨ My Wrapped</button>
+      <button class="mode-pill" id="btnModeUniverse" data-mode="universe">🪐 Music Universe</button>
+    </div>
+
+    <div class="global-controls">
+      <select id="globalWindowSelect" title="Select Time Window">
+        <option value="wrapped_2026">Since Dec 26, 2025</option>
+        <option value="year:2026">2026</option>
+        <option value="year:2025">2025</option>
+        <option value="year:2024">2024</option>
+        <option value="all">All Time</option>
+        <option value="30d">Last 30 Days</option>
+        <option value="7d">Last 7 Days</option>
+        <option value="custom">Custom Dates…</option>
+      </select>
+      <div id="customDateInputs" class="custom-dates hidden">
+        <input type="date" id="startDateInput" value="2025-12-26" />
+        <span>→</span>
+        <input type="date" id="endDateInput" />
+        <button id="applyCustomDates" class="btn-mini">Apply</button>
+      </div>
+      <button id="btnQuickUploadDb" class="btn-ghost" title="Upload your spotify_wrapped.db">⬆ Upload .db</button>
+      <button id="btnQuickEnrich" class="btn-ghost" title="Fetch missing artist photos, album covers & previews">🎨 Enrich Art</button>
+    </div>
+  </header>
+
+  <!-- Persistent Mini Audio Player Bar -->
+  <div id="playerBar" class="player-bar hidden">
+    <img id="playerArt" src="" alt="" class="player-art" />
+    <div class="player-meta">
+      <strong id="playerTitle">No track playing</strong>
+      <span id="playerArtist">Click play on any track</span>
+    </div>
+    <div class="player-actions">
+      <button id="playerToggleBtn" class="btn-play">▶</button>
+      <a id="playerSpotifyLink" href="#" target="_blank" rel="noopener" class="btn-mini hidden">Spotify ↗</a>
+      <button id="playerEmbedBtn" class="btn-mini hidden">Embed</button>
+    </div>
+  </div>
+  <div id="spotifyEmbedDrawer" class="embed-drawer hidden">
+    <div class="embed-header">
+      <span>Spotify Player</span>
+      <button id="closeEmbedBtn" class="btn-mini">✕</button>
+    </div>
+    <iframe id="spotifyEmbedFrame" width="100%" height="152" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+  </div>
+
+  <!-- =========================================================
+       EXPERIENCE A: MY WRAPPED (FULL-SCREEN STORYTELLING)
+       ========================================================= -->
+  <main id="wrappedExperience" class="wrapped-experience">
+    <div class="story-progress" id="storyProgress"></div>
+
+    <div class="story-stage" id="storyStage">
+      <div class="loading-card">
+        <div class="pulse-ring"></div>
+        <p>Composing your musical year…</p>
+      </div>
+    </div>
+
+    <footer class="story-nav">
+      <button id="prevStoryBtn" class="btn-nav">← Previous</button>
+      <div class="story-dots-label">
+        <button id="openChapterMenuBtn" class="btn-ghost">Chapters ▾</button>
+        <span id="storyCounter">1 / 12</span>
+      </div>
+      <button id="nextStoryBtn" class="btn-nav primary">Next →</button>
+    </footer>
+
+    <!-- Story Chapter Jump Drawer -->
+    <div id="chapterDrawer" class="chapter-drawer hidden">
+      <div class="chapter-card">
+        <div class="chapter-head">
+          <h3>Jump to Chapter</h3>
+          <button id="closeChapterMenuBtn" class="btn-mini">✕</button>
         </div>
+        <div id="chapterList" class="chapter-list"></div>
       </div>
-      <nav>
-        <button class="nav-button active" data-target="overview">Overview</button>
-        <button class="nav-button" data-target="habits">Habits</button>
-        <button class="nav-button" data-target="genres">Genres</button>
-        <button class="nav-button" data-target="podcasts">Podcasts</button>
-        <button class="nav-button" data-target="search">Search</button>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       EXPERIENCE B: MY MUSIC UNIVERSE (ANALYTICS PLATFORM)
+       ========================================================= -->
+  <main id="universeExperience" class="universe-experience hidden">
+    <aside class="universe-sidebar">
+      <nav class="universe-nav" id="universeNav">
+        <button class="u-nav-btn active" data-tab="u-overview">Overview</button>
+        <button class="u-nav-btn" data-tab="u-artists">Artists (Top 20+)</button>
+        <button class="u-nav-btn" data-tab="u-tracks">Tracks</button>
+        <button class="u-nav-btn" data-tab="u-albums">Albums</button>
+        <button class="u-nav-btn" data-tab="u-genres">Genres</button>
+        <button class="u-nav-btn" data-tab="u-habits">Listening Habits</button>
+        <button class="u-nav-btn" data-tab="u-evolution">Musical Evolution</button>
+        <button class="u-nav-btn" data-tab="u-discoveries">Discoveries</button>
+        <button class="u-nav-btn" data-tab="u-diary">Listening Diary</button>
+        <button class="u-nav-btn" data-tab="u-podcasts">Podcasts</button>
+        <button class="u-nav-btn" data-tab="u-data">Search & Data</button>
       </nav>
-      <div class="filters">
-        <label>Time Range</label>
-        <select id="rangeSelect">
-          <option value="all">All Time</option>
-          <option value="30d">Last 30 Days</option>
-          <option value="7d">Last 7 Days</option>
-          <option value="today">Today</option>
-        </select>
-        <label>Year</label>
-        <select id="yearSelect">
-          <option value="">All Years</option>
-          <option value="2024">2024</option>
-          <option value="2025">2025</option>
-          <option value="2026">2026</option>
-        </select>
-        <label>Month</label>
-        <select id="monthSelect">
-          <option value="">All Months</option>
-          <option value="1">January</option>
-          <option value="2">February</option>
-          <option value="3">March</option>
-          <option value="4">April</option>
-          <option value="5">May</option>
-          <option value="6">June</option>
-          <option value="7">July</option>
-          <option value="8">August</option>
-          <option value="9">September</option>
-          <option value="10">October</option>
-          <option value="11">November</option>
-          <option value="12">December</option>
-        </select>
-      </div>
+      <div class="sidebar-status" id="universeStatus">Ready</div>
     </aside>
 
-    <main class="main-content">
-      <header class="topbar">
-        <div>
-          <h2>Spotify Wrapped 24/7</h2>
-          <p>Live dashboard for your music and podcast history.</p>
-        </div>
-        <div class="status-chip" id="statusChip">Loading...</div>
-      </header>
-
-      <section class="page overview active" id="overview">
-        <div class="kpi-grid">
-          <article class="kpi-card">
-            <span>Total Listening</span>
-            <strong id="totalTime">—</strong>
-          </article>
-          <article class="kpi-card">
-            <span>Total Tracks</span>
-            <strong id="totalTracks">—</strong>
-          </article>
-          <article class="kpi-card">
-            <span>Unique Artists</span>
-            <strong id="uniqueArtists">—</strong>
-          </article>
-          <article class="kpi-card">
-            <span>Unique Songs</span>
-            <strong id="uniqueSongs">—</strong>
-          </article>
-        </div>
-
-        <div class="content-grid">
-          <div class="panel glass">
-            <h3>Top Artists</h3>
-            <div id="topArtists"></div>
+    <section class="universe-content">
+      <!-- Overview -->
+      <div class="u-tab active" id="u-overview">
+        <div class="u-header">
+          <div>
+            <h2>My Music Universe</h2>
+            <p id="uWindowSubtitle">Window: Since Dec 26, 2025</p>
           </div>
-          <div class="panel glass">
-            <h3>Top Tracks</h3>
-            <div id="topTracks"></div>
+          <div class="u-actions">
+            <button id="btnSyncSpotify" class="btn-accent">↻ Sync Spotify Now</button>
+            <a id="btnExportCsv" class="btn-ghost" href="/api/export/csv?range=wrapped_2026">⬇ CSV</a>
+            <a id="btnExportJson" class="btn-ghost" href="/api/export/summary?range=wrapped_2026">⬇ Summary JSON</a>
           </div>
-          <div class="panel glass full-width">
-            <h3>Music vs Podcasts</h3>
-            <div class="meter-row">
-              <div>
-                <span>Music plays</span>
-                <strong id="musicCount">—</strong>
-              </div>
-              <div>
-                <span>Podcast episodes</span>
-                <strong id="podcastCount">—</strong>
-              </div>
+        </div>
+        <div id="uDurationNotice" class="notice-banner"></div>
+        <div id="uOverviewGrid" class="u-grid"></div>
+      </div>
+
+      <!-- Artists -->
+      <div class="u-tab" id="u-artists">
+        <div class="u-header"><h2>Artist Intelligence</h2></div>
+        <div id="uArtistsContent" class="u-grid"></div>
+      </div>
+
+      <!-- Tracks -->
+      <div class="u-tab" id="u-tracks">
+        <div class="u-header"><h2>Track Rankings & Obsessions</h2></div>
+        <div id="uTracksContent" class="u-grid"></div>
+      </div>
+
+      <!-- Albums -->
+      <div class="u-tab" id="u-albums">
+        <div class="u-header">
+          <h2>Album Exploration</h2>
+          <div class="seg-toggle">
+            <button class="seg-btn active" data-album-sort="plays">By Plays</button>
+            <button class="seg-btn" data-album-sort="time">By Time</button>
+          </div>
+        </div>
+        <div id="uAlbumsContent" class="u-grid"></div>
+      </div>
+
+      <!-- Genres -->
+      <div class="u-tab" id="u-genres">
+        <div class="u-header"><h2>Genre Spectrum & Diversity</h2></div>
+        <div id="uGenresContent" class="u-grid"></div>
+      </div>
+
+      <!-- Habits -->
+      <div class="u-tab" id="u-habits">
+        <div class="u-header"><h2>Listening Clock & Patterns</h2></div>
+        <div id="uHabitsContent" class="u-grid"></div>
+      </div>
+
+      <!-- Evolution -->
+      <div class="u-tab" id="u-evolution">
+        <div class="u-header"><h2>Musical Evolution Timeline</h2></div>
+        <div id="uEvolutionContent" class="u-grid"></div>
+      </div>
+
+      <!-- Discoveries -->
+      <div class="u-tab" id="u-discoveries">
+        <div class="u-header"><h2>Unexpected Discoveries</h2></div>
+        <div id="uDiscoveriesContent" class="u-grid"></div>
+      </div>
+
+      <!-- Listening Diary -->
+      <div class="u-tab" id="u-diary">
+        <div class="u-header">
+          <h2>The Listening Diary</h2>
+          <div class="diary-controls">
+            <input type="month" id="diaryMonthInput" />
+            <button id="diaryLoadMonthBtn" class="btn-mini">Load Month</button>
+          </div>
+        </div>
+        <div id="uDiaryContent" class="diary-layout"></div>
+      </div>
+
+      <!-- Podcasts -->
+      <div class="u-tab" id="u-podcasts">
+        <div class="u-header"><h2>Podcasts</h2></div>
+        <div id="uPodcastsContent" class="u-grid"></div>
+      </div>
+
+      <!-- Search & Data Management -->
+      <div class="u-tab" id="u-data">
+        <div class="u-header"><h2>Search & Data Vault</h2></div>
+        <div class="u-grid">
+          <div class="card span-2">
+            <h3>Deep Archive Search</h3>
+            <div class="search-row">
+              <input id="uSearchInput" type="text" placeholder="Search track, artist, album, or podcast..." />
+              <button id="uSearchBtn" class="btn-accent">Search</button>
             </div>
+            <div id="uSearchResults" class="search-results"></div>
           </div>
-        </div>
-      </section>
 
-      <section class="page" id="genres">
-        <div class="panel glass full-width">
-          <h3>Top Genres</h3>
-          <canvas id="genreChart"></canvas>
-        </div>
-      </section>
-
-      <section class="page" id="habits">
-        <div class="habit-grid">
-          <div class="panel glass">
-            <h3>Listening Clock</h3>
-            <canvas id="hourChart"></canvas>
-          </div>
-          <div class="panel glass">
-            <h3>Weekly Pattern</h3>
-            <canvas id="weekdayChart"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <section class="page" id="podcasts">
-        <div class="panel glass">
-          <h3>Podcast Summary</h3>
-          <div class="podcast-stats">
-            <div>
-              <span>Total Hours</span>
-              <strong id="podcastHours">—</strong>
+          <div class="card">
+            <h3>Upload Database (.db)</h3>
+            <p class="muted">Drop your <code>spotify_wrapped.db</code> here to inspect and launch an instant interactive Wrapped without altering your original file.</p>
+            <div id="dbDropZone" class="drop-zone">
+              <strong>Drop spotify_wrapped.db here</strong>
+              <span>or click to choose file</span>
             </div>
-            <div>
-              <span>Episodes Listened</span>
-              <strong id="podcastEpisodes">—</strong>
-            </div>
-            <div>
-              <span>Unique Shows</span>
-              <strong id="podcastShows">—</strong>
-            </div>
+            <button id="btnResetDefaultDb" class="btn-ghost" style="margin-top:12px;">↩ Use Workspace Default DB</button>
           </div>
-        </div>
-        <div class="panel glass full-width">
-          <h3>Top Podcast Shows</h3>
-          <div id="topShows"></div>
-        </div>
-      </section>
 
-      <section class="page" id="search">
-        <div class="panel glass search-panel">
-          <h3>Deep Search</h3>
-          <div class="search-box">
-            <input id="searchInput" type="text" placeholder="Search song, artist, podcast, publisher..." />
-            <button id="searchButton">Search</button>
+          <div class="card">
+            <h3>Import Spotify Extended History (.json)</h3>
+            <p class="muted">Upload <code>Streaming_History_Audio_*.json</code> or <code>StreamingHistory*.json</code> to merge actual <code>ms_played</code> durations and full history.</p>
+            <div id="jsonDropZone" class="drop-zone">
+              <strong>Drop Spotify JSON files here</strong>
+              <span>supports multiple files at once</span>
+            </div>
+            <div id="importResultBox" class="muted" style="margin-top:12px;"></div>
           </div>
-          <div id="searchResults"></div>
+
+          <div class="card span-2">
+            <h3>Metadata Coverage & Job Logs</h3>
+            <div id="uDataLogs"></div>
+          </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
+  </main>
+
+  <!-- Entity Detail Modal -->
+  <div id="entityModal" class="modal hidden">
+    <div class="modal-card">
+      <button id="closeEntityModal" class="modal-close">✕</button>
+      <div id="entityModalBody"></div>
+    </div>
   </div>
+
+  <!-- Shareable Card Canvas Modal -->
+  <div id="shareModal" class="modal hidden">
+    <div class="modal-card">
+      <button id="closeShareModal" class="modal-close">✕</button>
+      <h3>Shareable Wrapped Card</h3>
+      <canvas id="shareCanvas" width="1080" height="1350" class="share-preview"></canvas>
+      <div class="share-actions">
+        <a id="downloadShareLink" download="my-wrapped-card.png" class="btn-accent">⬇ Download PNG Card</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBanner" class="toast hidden"></div>
+
   <script src="/static/app.js"></script>
 </body>
 </html>
